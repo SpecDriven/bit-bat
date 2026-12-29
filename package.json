@@ -11,6 +11,7 @@
     "test": "vitest run",
     "check": "npm run typecheck && npm test",
     "snapshot": "tsx scripts/snapshot.ts",
+    "spec-screenshots": "tsx scripts/spec-screenshots.ts",
     "prebuild": "npm run typecheck",
     "build": "cf build",
     "predeploy": "npm run check",
