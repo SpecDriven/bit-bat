@@ -6,45 +6,10 @@
  */
 import { Effect, Random } from "effect"
 import { mkdirSync, writeFileSync } from "node:fs"
-import { crc32, deflateSync } from "node:zlib"
 import * as App from "../src/app/App.ts"
-import { SCREEN_H, SCREEN_W, TICK_RATE } from "../src/domain/constants.ts"
-import { type Frame, makeBuffer, render } from "../src/render/Renderer.ts"
-
-const SCALE_X = 3
-const SCALE_Y = 4
-
-const chunk = (type: string, data: Buffer) => {
-  const body = Buffer.concat([Buffer.from(type, "latin1"), data])
-  const out = Buffer.alloc(body.length + 8)
-  out.writeUInt32BE(data.length, 0)
-  body.copy(out, 4)
-  out.writeUInt32BE(crc32(body), body.length + 4)
-  return out
-}
-
-const png = (frame: Frame) => {
-  const width = SCREEN_W * SCALE_X
-  const height = SCREEN_H * SCALE_Y
-  const raw = Buffer.alloc((width * 3 + 1) * height)
-  for (let y = 0; y < height; y++) {
-    const row = y * (width * 3 + 1)
-    for (let x = 0; x < width; x++) {
-      const index = frame.pixels[Math.floor(y / SCALE_Y) * SCREEN_W + Math.floor(x / SCALE_X)]!
-      raw.writeUIntBE(frame.palette[index & 3]!, row + 1 + x * 3, 3)
-    }
-  }
-  const header = Buffer.alloc(13)
-  header.writeUInt32BE(width, 0)
-  header.writeUInt32BE(height, 4)
-  header.set([8, 2, 0, 0, 0], 8)
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", header),
-    chunk("IDAT", deflateSync(raw)),
-    chunk("IEND", Buffer.alloc(0))
-  ])
-}
+import { TICK_RATE } from "../src/domain/constants.ts"
+import { makeBuffer, render } from "../src/render/Renderer.ts"
+import { png } from "./png.ts"
 
 const press = (...keys: ReadonlyArray<App.Key>): App.InputFrame => ({ ...App.noInput, pressed: new Set(keys) })
 

@@ -17,11 +17,21 @@ code or assets are used; sprites and font were redrawn by hand.
 ```sh
 npm install
 npm run dev        # play at http://localhost:5173
-npm test           # 35 tests
+npm test           # 193 tests
 npm run build      # typecheck, then build the site into .cloudflare/output/
 npm run deploy     # typecheck, test, build and deploy to Cloudflare
 npm run snapshot   # headless PNGs of a scripted game, in snapshots/
+npm run spec-screenshots   # the screens the specifications show, in snapshots/specs/
 ```
+
+## Specifications
+
+What the game does is written down, scenario by scenario, in
+[specs-bit-bat](https://github.com/SpecDriven/specs-bit-bat), a
+[SpecDriven](https://specdriven.app) repository. Every scenario there links
+to the tests in `test/` that automate it, by test title and line, and every
+test here is linked from at least one scenario. When a test moves or is
+renamed, its links need re-anchoring.
 
 ## Deploy
 

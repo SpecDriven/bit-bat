@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Deferred, Effect, Layer, Random } from "effect"
 import * as App from "../src/app/App.ts"
 import * as GameLoop from "../src/app/GameLoop.ts"
-import { CAVE_TOP, SCREEN_H, SCREEN_W, TICK_RATE } from "../src/domain/constants.ts"
+import { CAVE_TOP, SCREEN_H, SCREEN_W, START_GUNS, TICK_RATE } from "../src/domain/constants.ts"
 import { schemeFor } from "../src/domain/Level.ts"
 import { Phase, type SoundCue } from "../src/domain/Model.ts"
 import { type Frame, makeBuffer, palettes, render } from "../src/render/Renderer.ts"
@@ -11,14 +11,7 @@ import { Display } from "../src/services/Display.ts"
 import { HighScores } from "../src/services/HighScores.ts"
 import { Input } from "../src/services/Input.ts"
 import { Sound } from "../src/services/Sound.ts"
-
-const press = (...keys: ReadonlyArray<App.Key>): App.InputFrame => ({ ...App.noInput, pressed: new Set(keys) })
-
-const advance = Effect.fnUntraced(function*(app: App.App, ...inputs: ReadonlyArray<App.InputFrame>) {
-  let current = app
-  for (const input of inputs) current = (yield* App.update(current, input)).app
-  return current
-})
+import { advance, press, rowText, screenText } from "./support.ts"
 
 const seeded = Random.withSeed("app")
 
@@ -80,6 +73,97 @@ describe("screens", () => {
       assert.isTrue(again._tag === "Playing" && again.game.phase._tag === "Reveal")
       assert.isTrue(again._tag === "Playing" && again.game.score === 0 && again.game.high === 900)
     }).pipe(seeded))
+
+  it.effect("X at the start prompt goes back to the title", () =>
+    Effect.gen(function*() {
+      const ready = yield* advance(App.initial(300), press("Any"), press("No"))
+      assert.deepStrictEqual(ready, App.App.Ready({ high: 300, color: false }))
+      assert.deepStrictEqual(yield* advance(ready, press("Exit")), App.App.Title({ elapsed: 0, high: 300 }))
+    }))
+
+  it.effect("only the space bar leaves the start prompt for the game", () =>
+    Effect.gen(function*() {
+      const ready = yield* advance(App.initial(0), press("Any"), press("Yes"))
+      for (const key of ["Enter", "Yes", "No", "Pause", "Left", "Right", "Any"] as const) {
+        assert.strictEqual((yield* advance(ready, press(key)))._tag, "Ready", key)
+      }
+      const held = yield* advance(ready, { left: true, right: true, fire: true, pressed: new Set() })
+      assert.strictEqual(held._tag, "Ready", "a key already held is not a press")
+    }).pipe(seeded))
+
+  it.effect("X does nothing at the colour prompt", () =>
+    Effect.gen(function*() {
+      const instructions = yield* advance(App.initial(0), press("Any"))
+      assert.strictEqual((yield* advance(instructions, press("Exit", "Any")))._tag, "Instructions")
+      assert.strictEqual((yield* advance(instructions, ...Array.from({ length: 600 }, () => App.noInput)))._tag, "Instructions")
+    }))
+
+  it.effect("a paused game stands still whatever is pressed, and can still be left with X", () =>
+    Effect.gen(function*() {
+      const playing = yield* advance(App.initial(0), press("Any"), press("Yes"), press("Fire"))
+      const paused = yield* advance(playing, press("Pause"))
+      const mashed = yield* advance(
+        paused,
+        { left: true, right: false, fire: true, pressed: new Set(["Fire", "Left", "Enter", "Any"]) },
+        { left: false, right: true, fire: true, pressed: new Set() }
+      )
+      assert.deepStrictEqual(mashed, paused)
+      assert.strictEqual((yield* advance(paused, press("Exit")))._tag, "Title")
+    }).pipe(seeded))
+
+  it.effect("X abandons a game without recording its score", () =>
+    Effect.gen(function*() {
+      const playing = yield* advance(App.initial(100), press("Any"), press("Yes"), press("Fire"))
+      if (playing._tag !== "Playing") return assert.fail("expected to be playing")
+      const ahead = App.App.Playing({ ...playing, game: { ...playing.game, score: 5000 } })
+      const left = yield* App.update(ahead, press("Exit"))
+      assert.deepStrictEqual(left.app, App.App.Title({ elapsed: 0, high: 100 }))
+      assert.lengthOf(left.events, 0)
+    }).pipe(seeded))
+
+  it.effect("RETURN does nothing while a game is in play", () =>
+    Effect.gen(function*() {
+      const playing = yield* advance(App.initial(0), press("Any"), press("Yes"), press("Fire"), App.noInput)
+      const once = yield* advance(playing, App.noInput)
+      assert.deepStrictEqual(yield* advance(playing, press("Enter")), once)
+    }).pipe(seeded))
+
+  describe("after game over", () => {
+    const finished = Effect.gen(function*() {
+      const playing = yield* advance(App.initial(0), press("Any"), press("No"), press("Fire"))
+      if (playing._tag !== "Playing") return yield* Effect.die("expected to be playing")
+      return App.App.Playing({
+        ...playing,
+        game: { ...playing.game, phase: Phase.Over({ newHigh: true }), score: 900, high: 900, guns: 0 }
+      })
+    })
+
+    it.effect("the space bar and P do nothing", () =>
+      Effect.gen(function*() {
+        const over = yield* finished
+        for (const key of ["Fire", "Pause", "Yes", "Any"] as const) {
+          assert.deepStrictEqual(yield* advance(over, press(key)), over, key)
+        }
+      }).pipe(seeded))
+
+    it.effect("X goes back to the title, which now shows the new high score", () =>
+      Effect.gen(function*() {
+        const title = yield* advance(yield* finished, press("Exit"))
+        assert.deepStrictEqual(title, App.App.Title({ elapsed: 0, high: 900 }))
+        assert.include(screenText(title)[16], "HIGH SCORE 900")
+      }).pipe(seeded))
+
+    it.effect("the next game keeps the colour choice and gets a new cave", () =>
+      Effect.gen(function*() {
+        const over = yield* finished
+        const again = yield* advance(over, press("Enter"))
+        assert.isTrue(again._tag === "Playing" && !again.color)
+        assert.strictEqual(render(again, makeBuffer()).palette, palettes.mono)
+        if (again._tag !== "Playing") return
+        assert.strictEqual(again.game.guns, START_GUNS)
+        assert.notDeepEqual(again.game.cave.ceiling, over.game.cave.ceiling)
+      }).pipe(seeded))
+  })
 })
 
 describe("rendering", () => {
@@ -113,42 +197,72 @@ describe("rendering", () => {
 })
 
 describe("the game loop", () => {
-  /** Runs the real loop against scripted services for a number of display frames. */
-  const drive = Effect.fnUntraced(function*(frames: number, refreshHz: number, keys: Record<number, App.InputFrame>) {
+  interface Script {
+    /** How many display frames to run for. */
+    readonly frames: number
+    /** Milliseconds from the previous frame to this one. */
+    readonly frameMs: (frame: number) => number
+    /** What the keyboard reports at each poll. */
+    readonly keys: (poll: number) => App.InputFrame
+    /** The high score in storage when the page opens. */
+    readonly stored?: number
+    /** Stop early once this is true of the latest frame. */
+    readonly until?: (frame: Frame) => boolean
+  }
+
+  /** Runs the real loop against scripted services. */
+  const play = Effect.fnUntraced(function*(script: Script) {
     const done = yield* Deferred.make<void>()
     const presented: Array<Frame["palette"]> = []
+    const titles: Array<string> = []
     const played: Array<SoundCue> = []
+    const saved: Array<number> = []
+    let last: Frame | undefined
+    let mutes = 0
     let polls = 0
     let time = 0
 
     const TestLive = Layer.mergeAll(
-      HighScores.memory,
+      Layer.succeed(
+        HighScores,
+        HighScores.of({ get: Effect.succeed(script.stored ?? 0), set: (score) => Effect.sync(() => void saved.push(score)) })
+      ),
       Layer.succeed(
         AnimationFrames,
         AnimationFrames.of({
-          next: Effect.suspend(() => presented.length >= frames ? Effect.never : Effect.succeed(time += 1000 / refreshHz))
+          next: Effect.suspend(() => last !== undefined && presented.length >= script.frames ? Effect.never : Effect.succeed(time += script.frameMs(presented.length)))
         })
       ),
-      Layer.succeed(Input, Input.of({ poll: Effect.sync(() => keys[polls++] ?? App.noInput) })),
+      Layer.succeed(Input, Input.of({ poll: Effect.sync(() => script.keys(polls++)) })),
       Layer.succeed(
         Display,
         Display.of({
           present: (frame) =>
             Effect.suspend(() => {
               presented.push(frame.palette)
-              return presented.length === frames ? Deferred.succeed(done, undefined) : Effect.void
+              titles.push(rowText(frame.pixels, 3).slice(1, -1).trim())
+              last = frame
+              return presented.length === script.frames || script.until?.(frame) === true
+                ? Deferred.succeed(done, undefined)
+                : Effect.void
             })
         })
       ),
       Layer.succeed(
         Sound,
-        Sound.of({ play: (cue) => Effect.sync(() => void played.push(cue)), toggleMute: Effect.succeed(false) })
+        Sound.of({
+          play: (cue) => Effect.sync(() => void played.push(cue)),
+          toggleMute: Effect.sync(() => ++mutes % 2 === 1)
+        })
       )
     )
 
     yield* Effect.raceFirst(GameLoop.run, Deferred.await(done)).pipe(Effect.provide(TestLive))
-    return { presented, played }
+    return { presented, titles, played, saved, mutes, screen: last === undefined ? [] : Array.from({ length: 25 }, (_, row) => rowText(last!.pixels, row)) }
   })
+
+  const drive = (frames: number, refreshHz: number, keys: Record<number, App.InputFrame>) =>
+    play({ frames, frameMs: () => 1000 / refreshHz, keys: (poll) => keys[poll] ?? App.noInput })
 
   const script = { 3: press("Any"), 5: press("Yes", "Any"), 7: press("Fire", "Any") }
 
@@ -168,5 +282,67 @@ describe("the game loop", () => {
       const { presented, played } = yield* drive(600, 240, sparse)
       assert.strictEqual(presented[599], palettes.green)
       assert.include(played, "Start")
+    }).pipe(seeded))
+
+  it.effect.each([30, 60, 75, 144, 240])("runs at the same speed on a %i Hz display", (refreshHz) =>
+    Effect.gen(function*() {
+      // Left alone, the title gives way to the instructions after five seconds of ticks.
+      const { titles } = yield* drive(6 * refreshHz, refreshHz, {})
+      const changed = titles.indexOf("INSTRUCTIONS")
+      assert.strictEqual(titles[0], "B I T - B A T")
+      assert.closeTo(changed / refreshHz, 5, 2 / refreshHz + 1 / TICK_RATE)
+    }))
+
+  it.effect("catches up by at most a tenth of a second after a stall", () =>
+    Effect.gen(function*() {
+      // Frame 30 arrives a whole minute late, as when the tab was in the background.
+      const { titles } = yield* play({
+        frames: 6 * 60,
+        frameMs: (frame) => frame === 30 ? 60_000 : 1000 / 60,
+        keys: () => App.noInput
+      })
+      assert.strictEqual(titles[31], "B I T - B A T")
+      // The minute counted as a tenth of a second: six ticks, not 3,600.
+      assert.closeTo(titles.indexOf("INSTRUCTIONS"), 5 * 60 - 6, 2)
+    }))
+
+  it.effect("M mutes and unmutes whatever screen is showing", () =>
+    Effect.gen(function*() {
+      // As the keyboard reports it: M is also "any key".
+      const muted = yield* play({
+        frames: 20,
+        frameMs: () => 1000 / 60,
+        keys: (poll) => poll === 4 || poll === 9 || poll === 15 ? press("Mute", "Any") : App.noInput
+      })
+      assert.strictEqual(muted.mutes, 3)
+      // The first M was a key press for the title; after that M means nothing to the screens.
+      assert.strictEqual(muted.titles[3], "B I T - B A T")
+      assert.strictEqual(muted.titles[19], "INSTRUCTIONS")
+      assert.lengthOf(muted.played, 0)
+    }))
+
+  it.effect("shows the stored high score from the first frame", () =>
+    Effect.gen(function*() {
+      const { screen, saved } = yield* play({ frames: 2, frameMs: () => 1000 / 60, keys: () => App.noInput, stored: 31400 })
+      assert.include(screen[16], "HIGH SCORE 31400")
+      assert.lengthOf(saved, 0)
+    }))
+
+  it.effect("stores a new high score when a game ends, and only then", () =>
+    Effect.gen(function*() {
+      // A player who stands in the middle holding the space bar, on a slow display.
+      const { screen, saved, played } = yield* play({
+        frames: 20_000,
+        frameMs: () => 100,
+        keys: (poll) => poll === 0 ? press("Any") : poll === 1 ? press("Yes") : poll === 2 ? press("Fire") : { ...App.noInput, fire: true },
+        until: (frame) => rowText(frame.pixels, 10).includes("GAME OVER")
+      })
+      const score = Number(screen[0]!.slice(7, 15))
+      assert.isAbove(score, 0)
+      assert.deepStrictEqual(saved, [score])
+      assert.strictEqual(Number(screen[0]!.slice(32)), score)
+      assert.strictEqual(screen[4], "CONGRATULATIONS YOU HAVE THE HIGH SCORE.")
+      assert.strictEqual(played[played.length - 1], "GameOver")
+      assert.strictEqual(played.filter((cue) => cue === "GunLost").length, START_GUNS + 1)
     }).pipe(seeded))
 })
