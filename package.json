@@ -1,0 +1,32 @@
+{
+  "name": "bit-bat",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A remake of the 1980s DOS cave shooter Bit-Bat in TypeScript and Effect.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "cf dev",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test",
+    "snapshot": "tsx scripts/snapshot.ts",
+    "prebuild": "npm run typecheck",
+    "build": "cf build",
+    "predeploy": "npm run check",
+    "deploy": "cf deploy"
+  },
+  "dependencies": {
+    "effect": "^4.2.2"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "@effect/vitest": "^4.2.2",
+    "@types/node": "^26.6.12",
+    "cf": "^1.4.0",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

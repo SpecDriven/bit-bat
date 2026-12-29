@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bit-Bat</title>
+<meta name="description" content="Bit-Bat: a browser remake of the 1980s DOS cave shooter. Slide a gun along the cave floor and shoot bats, spiders and blobs, in four-colour CGA.">
+<style>
+  :root { color-scheme: dark; --ink: #9a9a94; --dim: #5d5d58; --case: #1b1b1d; --edge: #2c2c30; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #0a0a0b; color: var(--ink);
+    font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    display: grid; place-items: center; padding: 12px;
+  }
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+  main { width: min(100%, calc((100vh - 8.5rem) * 4 / 3)); min-width: 280px; }
+  .tube {
+    background: var(--case); border: 1px solid var(--edge); border-radius: 14px;
+    padding: clamp(8px, 2.2vw, 22px); box-shadow: 0 18px 60px #000a, inset 0 1px 0 #ffffff0d;
+  }
+  canvas {
+    display: block; width: 100%; aspect-ratio: 4 / 3; background: #000;
+    border-radius: 6px; outline: none; touch-action: none;
+  }
+  .tube:has(canvas:focus-visible) { border-color: #5a5a61; }
+</style>
+<main>
+  <div class="tube">
+    <canvas id="screen" tabindex="0" aria-label="Bit-Bat game screen"></canvas>
+  </div>
+
+  <style>
+    .pad { display: none; gap: 8px; margin-top: 10px; user-select: none; -webkit-user-select: none; touch-action: none; }
+    .pad button {
+      flex: 1; padding: 14px 0; font: inherit; font-weight: 700; letter-spacing: .08em;
+      color: #cfcfc8; background: var(--case); border: 1px solid var(--edge); border-radius: 8px;
+      touch-action: none;
+    }
+    .pad button:active { background: #2a2a2e; }
+    .pad .small { flex: 0 0 3.2rem; color: var(--ink); }
+    @media (pointer: coarse) { .pad { display: flex; } .keys { display: none; } }
+  </style>
+  <div class="pad" aria-label="Touch controls">
+    <button type="button" data-keys="Left" aria-label="Move left">&#9664;</button>
+    <button type="button" data-keys="Right" aria-label="Move right">&#9654;</button>
+    <button type="button" data-keys="Fire Yes Enter" aria-label="Fire, or confirm">FIRE</button>
+    <button type="button" class="small" data-keys="Pause" aria-label="Pause">P</button>
+    <button type="button" class="small" data-keys="Exit" aria-label="Exit to title">X</button>
+  </div>
+
+  <style>
+    .keys, .credit { margin: 10px 2px 0; text-align: center; }
+    .keys b { color: #cfcfc8; font-weight: 600; }
+    .credit { color: var(--dim); font-size: 12px; margin-top: 4px; }
+  </style>
+  <p class="keys">
+    Click the screen first. <b>&larr; &rarr;</b> or <b>Ins / Del</b> or <b>A / D</b> move &middot;
+    <b>Space</b> fire &middot; <b>P</b> pause &middot; <b>X</b> exit &middot; <b>M</b> mute
+  </p>
+  <p class="credit">
+    An unofficial remake of Albert Savoia's 1980s DOS game, written in TypeScript with Effect.
+  </p>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
